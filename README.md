@@ -1,6 +1,8 @@
 # VideoRAG — Grounded Multimodal Search & RAG
 
-Ask questions across your entire library of **videos, audio recordings, documents, and web articles**, and get back verifiable answers with **click-to-seek timestamp deep-links** and exact excerpt citations. If the indexed knowledge does not contain the answer, the system abstains instead of hallucinating.
+**Live Demo:** **[https://videorag-x3oe.onrender.com](https://videorag-x3oe.onrender.com)**
+
+Ask questions across your entire library of **videos, YouTube URLs, audio recordings, documents, and web articles**, and get back verifiable answers with **click-to-seek timestamp deep-links** and exact excerpt citations. If the indexed knowledge does not contain the answer, the system abstains instead of hallucinating.
 
 ```
 "How do I request a refund?"  ──►  [1] Billing & Refund Policy @ 00:00
@@ -14,6 +16,7 @@ Ask questions across your entire library of **videos, audio recordings, document
 
 - **Multimodal Ingestion**:
   - **Video & Audio**: `.mp4`, `.mov`, `.mkv`, `.webm`, `.mp3`, `.wav`, `.m4a` transcribed with fast local Whisper.
+  - **YouTube Videos**: Paste any YouTube URL to fetch timestamped transcripts directly via `youtube-transcript-api`.
   - **Transcripts**: `.json`, `.srt`, `.vtt` timed subtitle files.
   - **Documents**: `.pdf`, `.md`, `.txt` documentation, papers, and lecture notes.
   - **Web Scraping**: Ingest any web URL / article using an integrated **Scrapy** engine.
@@ -70,6 +73,7 @@ Ask questions across your entire library of **videos, audio recordings, document
 | Component | Responsibility |
 |---|---|
 | [`vidsearch/scraper.py`](vidsearch/scraper.py) | Web scraping (Scrapy Selector), PDF extraction (`pypdf`), Markdown/Text parsing |
+| [`vidsearch/youtube.py`](vidsearch/youtube.py) | YouTube URL parsing and timestamped transcript extraction (`youtube-transcript-api`) |
 | [`vidsearch/transcribe.py`](vidsearch/transcribe.py) | Faster-Whisper CPU inference, PyAV compatibility patch, anti-repetition decoding |
 | [`vidsearch/chunking.py`](vidsearch/chunking.py) | Segment-aware windowing with timestamp metadata and token overlap |
 | [`vidsearch/text.py`](vidsearch/text.py) | Tokenization, stopword filtering, and runaway repetition suppression |
@@ -111,6 +115,18 @@ pytest
 uvicorn vidsearch.api:app --reload --port 8000
 ```
 Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)** in your browser.
+
+### 4. Docker & Render Deployment
+
+Run locally with Docker Compose (persists data to `./data` on port `8005`):
+
+```bash
+docker compose up --build
+```
+
+Or deploy directly to **Render** using the included [`render.yaml`](render.yaml) Blueprint:
+1. In the Render Dashboard, select **New +** -> **Blueprint** and connect this repository.
+2. Provide your `GROQ_API_KEY` when prompted and click **Apply**.
 
 ---
 
@@ -188,8 +204,8 @@ Benchmark output on sample index:
 | `GET` | `/videos/progress/{task_id}` | Poll real-time upload and transcription progress |
 | `GET` | `/videos` | List all indexed knowledge sources |
 | `DELETE` | `/videos/{id}` | Delete a source and its embedded chunks |
-| `GET` | `/search?q=&k=&mode=` | Search indexed chunks (`hybrid`, `dense`, or `bm25`) |
-| `POST` | `/ask` | Ask a grounded question (`{"question": "...", "mode": "hybrid"}`) |
+| `GET` | `/search?q=&k=&mode=&video_id=` | Search indexed chunks (`hybrid`, `dense`, or `bm25`), optionally scoped to a `video_id` |
+| `POST` | `/ask` | Ask a grounded question (`{"question": "...", "mode": "hybrid", "video_id": "..."}`) |
 | `GET` | `/media/{id}` | Stream video/audio files with byte-range support for `#t=` deep-links |
 | `GET` | `/health` | Service health, active LLM provider, chunk counts |
 
