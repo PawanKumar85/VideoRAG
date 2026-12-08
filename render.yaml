@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: videorag
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: LLM_PROVIDER
+        value: groq
+      - key: VIDSEARCH_LLM_PROVIDER
+        value: groq
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: LLM_MODEL
+        value: openai/gpt-oss-20b
+      - key: VIDSEARCH_LLM_MODEL
+        value: openai/gpt-oss-20b
