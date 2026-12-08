@@ -8,6 +8,7 @@ from typing import Protocol
 
 __all__ = [
     "LLMClient",
+    "OpenAICompatClient",
     "AnthropicClient",
     "OllamaClient",
     "HuggingFaceClient",
@@ -20,14 +21,42 @@ class LLMClient(Protocol):
     def complete(self, system: str, user: str) -> str: ...
 
 
+class OpenAICompatClient:
+    """Shared client for OpenAI-compatible chat-completions APIs."""
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        api_key: str | None,
+        model: str,
+        max_tokens: int = 400,
+    ) -> None:
+        from openai import OpenAI  # type: ignore[import-not-found]
+
+        self.client = OpenAI(base_url=base_url, api_key=api_key)
+        self.model = model
+        self.max_tokens = max_tokens
+
+    def complete(self, system: str, user: str) -> str:
+        completion = self.client.chat.completions.create(
+            model=self.model,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            max_tokens=self.max_tokens,
+        )
+        return completion.choices[0].message.content or ""
+
 
 class AnthropicClient:
     """Thin wrapper over the Anthropic Messages API (pip install anthropic)."""
 
     def __init__(self, model: str, max_tokens: int = 400) -> None:  # pragma: no cover
-        import anthropic # type: ignore[import-not-found]
+        import anthropic  # type: ignore[import-not-found]
 
-        self._client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY
+        self._client = anthropic.Anthropic()
         self._model = model
         self._max_tokens = max_tokens
 
@@ -57,6 +86,7 @@ class OllamaClient:
                 {"role": "user", "content": user},
             ],
             "stream": False,
+            "think": False,
         }
         try:
             import requests  # type: ignore[import-not-found]
@@ -107,8 +137,8 @@ class HuggingFaceClient:
         return completion.choices[0].message.content or ""
 
 
-class OpenRouterClient:
-    """OpenRouter API client (access Claude, GPT-4, Llama, Gemini via single key)."""
+class OpenRouterClient(OpenAICompatClient):
+    """OpenRouter API client."""
 
     def __init__(
         self,
@@ -116,30 +146,16 @@ class OpenRouterClient:
         api_key: str | None = None,
         max_tokens: int = 400,
     ) -> None:
-        from openai import OpenAI  # type: ignore[import-not-found]
-
-        token = api_key or os.environ.get("OPENROUTER_API_KEY")
-        self.client = OpenAI(
+        super().__init__(
             base_url="https://openrouter.ai/api/v1",
-            api_key=token,
+            api_key=api_key or os.environ.get("OPENROUTER_API_KEY"),
+            model=model,
+            max_tokens=max_tokens,
         )
-        self.model = model
-        self.max_tokens = max_tokens
-
-    def complete(self, system: str, user: str) -> str:
-        completion = self.client.chat.completions.create(
-            model=self.model,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            max_tokens=self.max_tokens,
-        )
-        return completion.choices[0].message.content or ""
 
 
-class GroqClient:
-    """Groq API client for ultra-fast inference (pip install groq or openai)."""
+class GroqClient(OpenAICompatClient):
+    """Groq API client (prefers groq SDK, falls back to OpenAI-compatible client)."""
 
     def __init__(
         self,
@@ -152,24 +168,26 @@ class GroqClient:
             from groq import Groq  # type: ignore[import-not-found]
 
             self.client = Groq(api_key=token)
+            self.model = model
+            self.max_tokens = max_tokens
         except ImportError:
-            from openai import OpenAI  # type: ignore[import-not-found]
-
-            self.client = OpenAI(
+            super().__init__(
                 base_url="https://api.groq.com/openai/v1",
                 api_key=token,
+                model=model,
+                max_tokens=max_tokens,
             )
-        self.model = model
-        self.max_tokens = max_tokens
 
     def complete(self, system: str, user: str) -> str:
-        completion = self.client.chat.completions.create(
-            model=self.model,
-            messages=[
+        kwargs = {
+            "model": self.model,
+            "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
-            max_tokens=self.max_tokens,
-        )
+            "max_tokens": max(self.max_tokens, 1024) if "gpt-oss" in self.model else self.max_tokens,
+        }
+        if "gpt-oss" in self.model:
+            kwargs["reasoning_effort"] = "low"
+        completion = self.client.chat.completions.create(**kwargs)
         return completion.choices[0].message.content or ""
-

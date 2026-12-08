@@ -36,7 +36,9 @@
     color: var(--text-primary);
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     height: 100vh;
+    height: 100dvh;
     overflow: hidden;
+    overflow-x: hidden;
     position: relative;
     -webkit-font-smoothing: antialiased;
   }
@@ -56,11 +58,13 @@
   .app-container {
     position: relative;
     z-index: 1;
-    width: 100vw;
+    width: 100%;
     height: 100vh;
+    height: 100dvh;
     display: flex;
     flex-direction: column;
     background: transparent;
+    overflow-x: hidden;
   }
 
   /* Canvas UI Top Navigation Bar */
@@ -934,25 +938,195 @@
     transform: scale(0.95);
   }
 
+  /* @ Video Mention Picker & Active Scope Banner */
+  .chat-footer-wrap {
+    position: relative;
+  }
+  .focus-banner {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding: 7px 12px;
+    border-radius: 12px;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.32);
+    color: #a7f3d0;
+    font-size: 12px;
+  }
+  .focus-banner.show {
+    display: flex;
+  }
+  .focus-banner-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+  .focus-clear-btn {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--text-primary);
+    border-radius: 9999px;
+    padding: 2px 9px;
+    font-size: 11px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .focus-clear-btn:hover {
+    background: rgba(255, 255, 255, 0.18);
+  }
+  .mention-popup {
+    display: none;
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    bottom: calc(100% + 4px);
+    max-height: 240px;
+    overflow-y: auto;
+    background: rgba(16, 16, 20, 0.96);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    padding: 6px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+    z-index: 40;
+  }
+  .mention-popup.show {
+    display: block;
+  }
+  .mention-item {
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: none;
+    color: var(--text-primary);
+    padding: 9px 12px;
+    border-radius: 9px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-family: inherit;
+    font-size: 13px;
+  }
+  .mention-item:hover,
+  .mention-item.active {
+    background: rgba(16, 185, 129, 0.18);
+  }
+  .mention-meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  /* Delete Confirmation Modal */
+  .modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: rgba(5, 5, 8, 0.72);
+    backdrop-filter: blur(8px);
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-backdrop.show {
+    display: flex;
+  }
+  .confirm-modal {
+    width: 100%;
+    max-width: 400px;
+    background: rgba(20, 20, 25, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  }
+  .confirm-modal h3 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .confirm-modal p {
+    margin: 0 0 18px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    word-break: break-word;
+  }
+  .confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  .btn-cancel {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--text-primary);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .btn-cancel:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
+  .btn-confirm-del {
+    background: #ef4444;
+    border: none;
+    color: #fff;
+    border-radius: 10px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-confirm-del:hover {
+    background: #dc2626;
+  }
+
   /* Mobile Responsive View */
   .mobile-ref-btn { display: none; }
   .mobile-close-btn { display: none; }
   @media (max-width: 860px) {
     .workspace-body { flex-direction: column; }
-    .chat-pane { flex: 1; width: 100%; }
+    .chat-pane { flex: 1; width: 100%; min-width: 0; }
     .reference-sidebar {
-      position: absolute;
-      top: 0; left: 0; right: 0; bottom: 0;
+      position: fixed;
+      inset: 56px 0 0 0;
       width: 100%;
+      min-width: 0;
       max-width: 100%;
+      height: calc(100dvh - 56px);
       z-index: 50;
       display: none;
     }
     .reference-sidebar.show-mobile { display: flex; }
-    .mobile-ref-btn { display: inline-flex !important; }
-    .mobile-close-btn { display: inline-flex !important; }
-    .chat-messages { padding: 16px; }
-    .chat-footer-wrap { padding: 8px 16px 16px; }
+    .mobile-ref-btn { display: inline-flex !important; min-height: 38px; }
+    .mobile-close-btn { display: inline-flex !important; min-height: 38px; }
+    .chat-messages { padding: 14px; }
+    .chat-footer-wrap { padding: 8px 12px 14px; }
+  }
+
+  @media (max-width: 600px) {
+    .top-navbar { padding: 0 12px; gap: 8px; }
+    .pill-badge { display: none; }
+    .nav-left { gap: 8px; min-width: 0; }
+    .nav-right { gap: 6px; flex-shrink: 0; }
+    .chat-input,
+    input[type="text"],
+    input[type="url"],
+    textarea {
+      font-size: 16px !important;
+    }
+    .send-btn { width: 42px; height: 42px; }
   }
 </style>
 </head>
@@ -1169,6 +1343,11 @@
 
       <!-- Chat Input Capsule -->
       <div class="chat-footer-wrap">
+        <div class="mention-popup" id="mentionPopup" role="listbox" aria-label="Select video"></div>
+        <div class="focus-banner" id="focusBanner">
+          <span class="focus-banner-title" id="focusBannerText"></span>
+          <button type="button" class="focus-clear-btn" id="focusClearBtn">All videos ×</button>
+        </div>
         <form class="chat-footer" id="chatForm">
           <select class="mode-select" id="modeSelect" title="Retrieval Strategy">
             <option value="hybrid">⚡ Hybrid (Dense + BM25)</option>
@@ -1180,7 +1359,7 @@
             type="text"
             id="userInput"
             class="chat-input"
-            placeholder="Type a question about your videos..."
+            placeholder="Ask a question or type @ to focus on a video..."
             autocomplete="off"
             autofocus
           />
@@ -1198,9 +1377,20 @@
 
 </div>
 
+<!-- Delete Confirmation Modal -->
+<div class="modal-backdrop" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+  <div class="confirm-modal">
+    <h3 id="deleteModalTitle">Remove from library?</h3>
+    <p id="deleteModalBody"></p>
+    <div class="confirm-actions">
+      <button type="button" class="btn-cancel" id="deleteCancelBtn">Cancel</button>
+      <button type="button" class="btn-confirm-del" id="deleteConfirmBtn">Delete</button>
+    </div>
+  </div>
+</div>
+<!-- ========================================================================= -->
 <!-- ========================================================================= -->
 <!-- Canvas UI & Application Logic                                             -->
-<!-- ========================================================================= -->
 <script>
   // DOM References
   const $ = (id) => document.getElementById(id);
@@ -1227,6 +1417,144 @@
   const refSidebar = $("refSidebar");
   const mobileRefToggle = $("mobileRefToggle");
   const mobileCloseRef = $("mobileCloseRef");
+  const mentionPopup = $("mentionPopup");
+  const focusBanner = $("focusBanner");
+  const focusBannerText = $("focusBannerText");
+  const focusClearBtn = $("focusClearBtn");
+  const deleteModal = $("deleteModal");
+  const deleteModalBody = $("deleteModalBody");
+  const deleteCancelBtn = $("deleteCancelBtn");
+  const deleteConfirmBtn = $("deleteConfirmBtn");
+
+  let pendingDeleteVideo = null;
+
+  function openDeleteModal(video) {
+    pendingDeleteVideo = video;
+    deleteModalBody.textContent = `This will permanently remove "${video.title}" and its indexed chunks from your library.`;
+    deleteModal.classList.add("show");
+    deleteConfirmBtn.focus();
+  }
+
+  function closeDeleteModal() {
+    pendingDeleteVideo = null;
+    deleteModal.classList.remove("show");
+  }
+
+  deleteCancelBtn.addEventListener("click", closeDeleteModal);
+  deleteModal.addEventListener("click", (e) => {
+    if (e.target === deleteModal) closeDeleteModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && deleteModal.classList.contains("show")) closeDeleteModal();
+  });
+  deleteConfirmBtn.addEventListener("click", async () => {
+    if (!pendingDeleteVideo) return;
+    const target = pendingDeleteVideo;
+    deleteConfirmBtn.disabled = true;
+    deleteConfirmBtn.textContent = "Deleting...";
+    try {
+      await api(`/videos/${encodeURIComponent(target.video_id)}`, { method: "DELETE" });
+      closeDeleteModal();
+      await loadLibrary();
+    } finally {
+      deleteConfirmBtn.disabled = false;
+      deleteConfirmBtn.textContent = "Delete";
+    }
+  });
+
+  let libraryVideos = [];
+  let activeVideo = null;
+  let mentionMatches = [];
+  let mentionIndex = 0;
+
+  function setChatVideoScope(video) {
+    activeVideo = video;
+    if (video) {
+      focusBannerText.textContent = `@ ${video.title}`;
+      focusBanner.classList.add("show");
+      userInput.placeholder = `Ask about "${video.title}"... (or click All videos ×)`;
+      citationList.innerHTML = `<div class="empty-state">Chat focused on "${escapeHtml(video.title)}". Ask a question to inspect citations.</div>`;
+    } else {
+      focusBanner.classList.remove("show");
+      focusBannerText.textContent = "";
+      userInput.placeholder = "Ask a question or type @ to focus on a video...";
+    }
+  }
+
+  function hideMentionPopup() {
+    mentionPopup.classList.remove("show");
+    mentionMatches = [];
+    mentionIndex = 0;
+  }
+
+  function renderMentionPopup(query) {
+    const q = query.toLowerCase();
+    mentionMatches = libraryVideos.filter((v) => v.title.toLowerCase().includes(q));
+    if (!mentionMatches.length) {
+      mentionPopup.innerHTML = `<div class="mention-item" style="color:var(--text-muted);cursor:default;">No matching videos in library</div>`;
+      mentionPopup.classList.add("show");
+      return;
+    }
+    if (mentionIndex >= mentionMatches.length) mentionIndex = 0;
+    mentionPopup.innerHTML = mentionMatches
+      .map(
+        (v, idx) => `
+          <button type="button" class="mention-item${idx === mentionIndex ? " active" : ""}" data-idx="${idx}">
+            <span>@ ${escapeHtml(v.title)}</span>
+            <span class="mention-meta">${v.n_chunks} chunks</span>
+          </button>
+        `
+      )
+      .join("");
+    mentionPopup.querySelectorAll(".mention-item[data-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const picked = mentionMatches[Number(btn.dataset.idx)];
+        selectMentionVideo(picked);
+      });
+    });
+    mentionPopup.classList.add("show");
+  }
+
+  function selectMentionVideo(video) {
+    if (!video) return;
+    setChatVideoScope({ video_id: video.video_id, title: video.title });
+    userInput.value = userInput.value.replace(/(?:^|\s)@[^\s]*$/, "").trimStart();
+    hideMentionPopup();
+    userInput.focus();
+  }
+
+  focusClearBtn.addEventListener("click", () => {
+    setChatVideoScope(null);
+    userInput.focus();
+  });
+
+  userInput.addEventListener("input", () => {
+    const val = userInput.value;
+    const match = val.match(/(?:^|\s)@([^\s]*)$/);
+    if (match) {
+      renderMentionPopup(match[1]);
+    } else {
+      hideMentionPopup();
+    }
+  });
+
+  userInput.addEventListener("keydown", (e) => {
+    if (!mentionPopup.classList.contains("show") || !mentionMatches.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      mentionIndex = (mentionIndex + 1) % mentionMatches.length;
+      renderMentionPopup(userInput.value.match(/(?:^|\s)@([^\s]*)$/)?.[1] || "");
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      mentionIndex = (mentionIndex - 1 + mentionMatches.length) % mentionMatches.length;
+      renderMentionPopup(userInput.value.match(/(?:^|\s)@([^\s]*)$/)?.[1] || "");
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      selectMentionVideo(mentionMatches[mentionIndex]);
+    } else if (e.key === "Escape") {
+      hideMentionPopup();
+    }
+  });
 
   // ===========================================================================
   // Interactive Background Canvas Effect (Canvas UI Signature)
@@ -1542,7 +1870,12 @@
       const data = await api("/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: q, k: 5, mode: modeSelect.value }),
+        body: JSON.stringify({
+          question: q,
+          k: 5,
+          mode: modeSelect.value,
+          video_id: activeVideo ? activeVideo.video_id : null,
+        }),
       });
       hideTyping();
       appendAIMessage(data.answer, data.mode, data.grounded, data.citations);
@@ -1580,6 +1913,10 @@
   async function loadLibrary() {
     try {
       const [health, videos] = await Promise.all([api("/health"), api("/videos")]);
+      libraryVideos = videos || [];
+      if (activeVideo && !libraryVideos.some((v) => v.video_id === activeVideo.video_id)) {
+        setChatVideoScope(null);
+      }
       const activeModel = health.llm_model || "qwen2.5:3b-instruct";
       const activeProv = health.llm_provider || "ollama";
       modelInfo.textContent = `online • ${activeProv} (${activeModel})`;
@@ -1611,11 +1948,8 @@
           </div>
           <button type="button" class="btn-del">Delete</button>
         `;
-        item.querySelector(".btn-del").addEventListener("click", async () => {
-          if (confirm(`Remove "${v.title}" from library?`)) {
-            await api(`/videos/${encodeURIComponent(v.video_id)}`, { method: "DELETE" });
-            loadLibrary();
-          }
+        item.querySelector(".btn-del").addEventListener("click", () => {
+          openDeleteModal(v);
         });
         docList.appendChild(item);
       });

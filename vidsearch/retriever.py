@@ -70,17 +70,63 @@ class HybridRetriever:
         self.bm25 = BM25Index()
         self.bm25.build([c.text for c in self.chunks])
 
+    @staticmethod
+    def _is_summary_query(query: str) -> bool:
+        q = query.lower()
+        return any(
+            k in q
+            for k in (
+                "summarize",
+                "summary",
+                "overview",
+                "what is this video about",
+                "tl;dr",
+                "list topics",
+                "topics",
+                "outline",
+                "chapters",
+                "key points",
+                "explain this video",
+            )
+        )
+
+    def _sample_overview(self, k: int = 5, video_id: str | None = None) -> list[Hit]:
+        pool = [
+            i for i, c in enumerate(self.chunks)
+            if video_id is None or c.video_id == video_id
+        ]
+        if not pool:
+            return []
+        if len(pool) <= k:
+            chosen = pool
+        else:
+            step = len(pool) / k
+            chosen = [pool[int(i * step)] for i in range(k)]
+        return [
+            Hit(
+                chunk=self.chunks[idx],
+                score=1.0,
+                dense_score=1.0,
+                dense_rank=rank,
+            )
+            for rank, idx in enumerate(chosen, start=1)
+        ]
+
     def search(
         self,
         query: str,
         k: int = 5,
         mode: Mode = "hybrid",
         rerank: bool = True,
+        video_id: str | None = None,
     ) -> list[Hit]:
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}")
         if not self.chunks or not query.strip():
             return []
+
+        if self._is_summary_query(query):
+            return self._sample_overview(k=k, video_id=video_id)
 
         qv = self.embedder.encode([query])[0]
         has_dense = bool(np.any(qv))  # an all-stopword query embeds to the zero vector
@@ -99,6 +145,12 @@ class HybridRetriever:
             ordered = reciprocal_rank_fusion(
                 [[i for i, _ in dense], [i for i, _ in lexical]], k=self.rrf_k
             )
+
+        if video_id is not None:
+            ordered = [(i, s) for i, s in ordered if self.chunks[i].video_id == video_id]
+            best_cos = max((float(self.vectors[idx] @ qv) for idx, _ in ordered), default=0.0) if has_dense else 0.0
+            if not ordered or best_cos < 0.2:
+                return self._sample_overview(k=k, video_id=video_id)
 
         # Pull candidate pool for reranking and overlap suppression
         pool_size = max(self.rerank_top_n, k * 3) if (self.reranker and rerank) else max(k * 3, k)

@@ -8,9 +8,12 @@ Supports:
 
 from __future__ import annotations
 
+import ipaddress
 import re
+import socket
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlparse
 
 from vidsearch.models import Segment
 from vidsearch.text import clean_repeated_phrases
@@ -106,9 +109,29 @@ def parse_pdf_document(path: str | Path) -> tuple[str, list[Segment]]:
     return title, segments
 
 
+def _validate_public_url(url: str) -> None:
+    """Reject non-HTTP(S) URLs and hostnames resolving to private/loopback IPs."""
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("URL must be a valid http:// or https:// address")
+
+    try:
+        infos = socket.getaddrinfo(parsed.hostname, None)
+    except socket.gaierror as exc:
+        raise ValueError(f"Could not resolve hostname '{parsed.hostname}'") from exc
+
+    for info in infos:
+        ip_str = info[4][0].split("%")[0]
+        ip_obj = ipaddress.ip_address(ip_str)
+        if not ip_obj.is_global:
+            raise ValueError(f"Refusing non-public IP address: {ip_str}")
+
+
 def scrape_website(url: str, timeout: float = 15.0) -> tuple[str, list[Segment]]:
     """Scrape and extract article content from a web page using Scrapy's Selector."""
     from scrapy import Selector
+
+    _validate_public_url(url)
 
     req = urllib.request.Request(
         url,

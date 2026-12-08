@@ -27,6 +27,7 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     k: int = Field(default=5, ge=1, le=10)
     mode: str = Field(default="hybrid", pattern="^(hybrid|dense|bm25)$")
+    video_id: str | None = None
 
 
 class ScrapeRequest(BaseModel):
@@ -84,6 +85,8 @@ def create_app(
             "reranker": library.reranker.name if library.reranker else None,
             "videos": len(library.videos),
             "chunks": len(library.chunks),
+            "llm_provider": config.llm_provider,
+            "llm_model": config.resolve_llm_model().split(":", 1)[-1],
         }
 
     @app.get("/videos")
@@ -197,16 +200,17 @@ def create_app(
         q: str = Query(min_length=1, max_length=500),
         k: int = Query(default=5, ge=1, le=20),
         mode: str = Query(default="hybrid"),
+        video_id: str | None = Query(default=None),
     ) -> dict:
         if mode not in MODES:
             raise HTTPException(422, f"mode must be one of {MODES}")
-        hits = library.search(q, k=k, mode=mode)  # type: ignore[arg-type]
+        hits = library.search(q, k=k, mode=mode, video_id=video_id)  # type: ignore[arg-type]
         return {"query": q, "mode": mode, "results": [hit_json(h) for h in hits]}
 
     @app.post("/ask")
     def ask(req: AskRequest) -> dict:
-        hits = library.search(req.question, k=req.k, mode=req.mode)  # type: ignore[arg-type]
-        ans = answerer.answer(req.question, hits)
+        hits = library.search(req.question, k=req.k, mode=req.mode, video_id=req.video_id)  # type: ignore[arg-type]
+        ans = answerer.answer(req.question, hits, scoped=bool(req.video_id))
         by_id = {(h.chunk.video_id, h.chunk.start): h for h in hits}
         citations = []
         for c in ans.citations:

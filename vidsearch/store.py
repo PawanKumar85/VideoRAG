@@ -97,9 +97,14 @@ class Library:
             return self._retriever
 
     def search(
-        self, query: str, k: int = 5, mode: Mode = "hybrid", rerank: bool = True
+        self,
+        query: str,
+        k: int = 5,
+        mode: Mode = "hybrid",
+        rerank: bool = True,
+        video_id: str | None = None,
     ) -> list[Hit]:
-        return self.retriever().search(query, k=k, mode=mode, rerank=rerank)
+        return self.retriever().search(query, k=k, mode=mode, rerank=rerank, video_id=video_id)
 
     # ---------------------------------------------------------------- mutations
     def add_transcript(

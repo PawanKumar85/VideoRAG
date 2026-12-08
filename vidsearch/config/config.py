@@ -41,8 +41,8 @@ def _env_optional_str(keys: tuple[str, ...]) -> str | None:
     return None
 
 
-def _load_dotenv(env_path: Path | None = None, override: bool = False) -> None:
-    """Load variables from .env into os.environ."""
+def _read_dotenv(env_path: Path | None = None) -> dict[str, str]:
+    """Read key=value pairs from .env without mutating os.environ."""
     candidates = (
         [env_path]
         if env_path
@@ -52,6 +52,7 @@ def _load_dotenv(env_path: Path | None = None, override: bool = False) -> None:
             Path(__file__).resolve().parent.parent.parent / ".env",
         ]
     )
+    loaded: dict[str, str] = {}
     for path in candidates:
         if path and path.is_file():
             try:
@@ -62,15 +63,15 @@ def _load_dotenv(env_path: Path | None = None, override: bool = False) -> None:
                     key, val = line.split("=", 1)
                     key = key.strip()
                     val = val.strip().strip("\"'")
-                    if key and (override or key not in os.environ):
-                        os.environ[key] = val
+                    if key:
+                        loaded[key] = val
             except Exception:
                 pass
             break
+    return loaded
 
 
-# Auto-load .env into os.environ at module import time
-_load_dotenv()
+# Note: .env is loaded explicitly inside Config.from_env() to avoid import-time side effects.
 
 
 @dataclass(frozen=True)
@@ -97,176 +98,132 @@ class Config:
     reranker: str | None = None
     rerank_top_n: int = 20
 
-    # Loaded directly from .env / environment variables:
-    whisper_model: str = field(
-        default_factory=lambda: _env_str(("VIDSEARCH_WHISPER_MODEL", "WHISPER_MODEL"), "base")
-    )
-
-    # LLM generation configuration - loaded automatically from .env
-    llm_provider: str = field(
-        default_factory=lambda: _env_str(
-            ("VIDSEARCH_LLM_PROVIDER", "LLM_PROVIDER", "PROVIDER", "provider"), "ollama"
-        )
-    )
-    llm_model: str = field(
-        default_factory=lambda: _env_str(
-            ("VIDSEARCH_LLM_MODEL", "LLM_MODEL", "MODEL", "model"), "qwen2.5:3b-instruct"
-        )
-    )
-    llm_host: str = field(
-        default_factory=lambda: _env_str(
-            ("LLM_HOST", "HOST", "host", "OLLAMA_HOST"), "http://localhost:11434"
-        )
-    )
-    llm_api_key: str | None = field(
-        default_factory=lambda: _env_optional_str(
-            (
-                "LLM_API_KEY",
-                "API_KEY",
-                "api_key",
-                "GROQ_API_KEY",
-                "OPENROUTER_API_KEY",
-                "HF_TOKEN",
-                "ANTHROPIC_API_KEY",
-            )
-        )
-    )
-    llm_max_tokens: int = field(
-        default_factory=lambda: _env_int(
-            ("VIDSEARCH_LLM_MAX_TOKENS", "LLM_MAX_TOKENS", "MAX_TOKENS"), 400
-        )
-    )
+    # Loaded via Config.from_env() (plain defaults here so Config() is deterministic in tests):
+    whisper_model: str = "base"
+    llm_provider: str = "ollama"
+    llm_model: str = "qwen2.5:3b-instruct"
+    llm_host: str = "http://localhost:11434"
+    llm_api_key: str | None = None
+    llm_max_tokens: int = 400
 
     # Provider-specific default models & endpoints:
-    ollama_host: str = field(
-        default_factory=lambda: _env_str(("OLLAMA_HOST", "LLM_HOST"), "http://localhost:11434")
-    )
-    ollama_model: str = field(
-        default_factory=lambda: _env_str(("OLLAMA_MODEL",), "qwen2.5:3b-instruct")
-    )
-    openrouter_model: str = field(
-        default_factory=lambda: _env_str(("OPENROUTER_MODEL",), "anthropic/claude-3.5-sonnet")
-    )
-    huggingface_model: str = field(
-        default_factory=lambda: _env_str(("HF_MODEL",), "meta-llama/Meta-Llama-3-8B-Instruct")
-    )
-    groq_model: str = field(
-        default_factory=lambda: _env_str(("GROQ_MODEL",), "llama-3.3-70b-versatile")
-    )
-    anthropic_model: str = field(
-        default_factory=lambda: _env_str(("ANTHROPIC_MODEL",), "claude-3-5-haiku-latest")
-    )
+    ollama_host: str = "http://localhost:11434"
+    ollama_model: str = "qwen2.5:3b-instruct"
+    openrouter_model: str = "anthropic/claude-3.5-sonnet"
+    huggingface_model: str = "meta-llama/Meta-Llama-3-8B-Instruct"
+    groq_model: str = "llama-3.3-70b-versatile"
+    anthropic_model: str = "claude-3-5-haiku-latest"
 
     def resolve_llm_model(self) -> str:
         """Resolve effective model string with appropriate provider prefix."""
         provider = (self.llm_provider or "").lower().strip()
         model = self.llm_model or ""
+        placeholders = {"", "default", "qwen2.5:3b-instruct", "qwen3:1.7b", "llama3:8b"}
 
-        if provider == "ollama":
-            chosen = self.ollama_model if model in {"", "default"} else model
-            return chosen if chosen.startswith("ollama:") else f"ollama:{chosen}"
-        if provider == "openrouter":
-            chosen = self.openrouter_model if model in {"", "qwen2.5:3b-instruct", "llama3:8b", "default"} else model
-            return chosen if chosen.startswith("openrouter:") else f"openrouter:{chosen}"
-        if provider in {"huggingface", "hf"}:
-            chosen = self.huggingface_model if model in {"", "qwen2.5:3b-instruct", "llama3:8b", "default"} else model
-            return chosen if (chosen.startswith("hf:") or chosen.startswith("huggingface:")) else f"hf:{chosen}"
-        if provider == "groq":
-            chosen = self.groq_model if model in {"", "qwen2.5:3b-instruct", "llama3:8b", "default"} else model
-            return chosen if chosen.startswith("groq:") else f"groq:{chosen}"
-        if provider == "anthropic":
-            chosen = self.anthropic_model if model in {"", "qwen2.5:3b-instruct", "llama3:8b", "default"} else model
-            return chosen if chosen.startswith("anthropic:") else f"anthropic:{chosen}"
-        return self.llm_model
+        provider_map: dict[str, tuple[str, str, tuple[str, ...]]] = {
+            "ollama": ("ollama:", self.ollama_model, ("ollama:",)),
+            "openrouter": ("openrouter:", self.openrouter_model, ("openrouter:",)),
+            "huggingface": ("hf:", self.huggingface_model, ("hf:", "huggingface:")),
+            "hf": ("hf:", self.huggingface_model, ("hf:", "huggingface:")),
+            "groq": ("groq:", self.groq_model, ("groq:",)),
+            "anthropic": ("anthropic:", self.anthropic_model, ("anthropic:",)),
+        }
+
+        spec = provider_map.get(provider)
+        if not spec:
+            return model
+
+        prefix, default_model, valid_prefixes = spec
+        use_default = (model in {"", "default"}) if provider == "ollama" else (model in placeholders)
+        chosen = default_model if use_default else model
+        return chosen if chosen.startswith(valid_prefixes) else f"{prefix}{chosen}"
 
 
 
     @classmethod
     def from_env(cls, env_file: Path | str | None = None) -> "Config":
-        _load_dotenv(Path(env_file) if env_file else None)
+        env = {**_read_dotenv(Path(env_file) if env_file else None), **os.environ}
         d = cls()
-        min_score = os.environ.get("VIDSEARCH_MIN_DENSE_SCORE")
+        min_score = env.get("VIDSEARCH_MIN_DENSE_SCORE")
 
-        # Flexible .env keys (accepts LLM_MODEL, MODEL, host, API_KEY, etc.)
         provider = (
-            os.environ.get("VIDSEARCH_LLM_PROVIDER")
-            or os.environ.get("LLM_PROVIDER")
-            or os.environ.get("PROVIDER")
+            env.get("VIDSEARCH_LLM_PROVIDER")
+            or env.get("LLM_PROVIDER")
+            or env.get("PROVIDER")
             or d.llm_provider
         )
         model = (
-            os.environ.get("VIDSEARCH_LLM_MODEL")
-            or os.environ.get("LLM_MODEL")
-            or os.environ.get("MODEL")
-            or os.environ.get("model")
+            env.get("VIDSEARCH_LLM_MODEL")
+            or env.get("LLM_MODEL")
+            or env.get("MODEL")
+            or env.get("model")
             or d.llm_model
         )
         host = (
-            os.environ.get("LLM_HOST")
-            or os.environ.get("HOST")
-            or os.environ.get("host")
-            or os.environ.get("OLLAMA_HOST")
+            env.get("LLM_HOST")
+            or env.get("HOST")
+            or env.get("host")
+            or env.get("OLLAMA_HOST")
             or d.llm_host
         )
         api_key = (
-            os.environ.get("LLM_API_KEY")
-            or os.environ.get("API_KEY")
-            or os.environ.get("api_key")
-            or os.environ.get("GROQ_API_KEY")
-            or os.environ.get("OPENROUTER_API_KEY")
-            or os.environ.get("HF_TOKEN")
-            or os.environ.get("ANTHROPIC_API_KEY")
+            env.get("LLM_API_KEY")
+            or env.get("API_KEY")
+            or env.get("api_key")
+            or env.get("GROQ_API_KEY")
+            or env.get("OPENROUTER_API_KEY")
+            or env.get("HF_TOKEN")
+            or env.get("ANTHROPIC_API_KEY")
             or d.llm_api_key
         )
-        # Provider-specific model overrides
-        ollama_model = os.environ.get("OLLAMA_MODEL", d.ollama_model)
-        openrouter_model = os.environ.get("OPENROUTER_MODEL", d.openrouter_model)
-        huggingface_model = os.environ.get("HF_MODEL", d.huggingface_model)
-        groq_model = os.environ.get("GROQ_MODEL", d.groq_model)
-        anthropic_model = os.environ.get("ANTHROPIC_MODEL", d.anthropic_model)
+        ollama_model = env.get("OLLAMA_MODEL", d.ollama_model)
+        openrouter_model = env.get("OPENROUTER_MODEL", d.openrouter_model)
+        huggingface_model = env.get("HF_MODEL", d.huggingface_model)
+        groq_model = env.get("GROQ_MODEL", d.groq_model)
+        anthropic_model = env.get("ANTHROPIC_MODEL", d.anthropic_model)
 
-        if provider == "groq" and (os.environ.get("GROQ_MODEL") or not os.environ.get("VIDSEARCH_LLM_MODEL")):
-            model = groq_model if (os.environ.get("GROQ_MODEL") or model == d.llm_model) else model
-        elif provider == "openrouter" and (os.environ.get("OPENROUTER_MODEL") or not os.environ.get("VIDSEARCH_LLM_MODEL")):
-            model = openrouter_model if (os.environ.get("OPENROUTER_MODEL") or model == d.llm_model) else model
-        elif provider in {"huggingface", "hf"} and (os.environ.get("HF_MODEL") or not os.environ.get("VIDSEARCH_LLM_MODEL")):
-            model = huggingface_model if (os.environ.get("HF_MODEL") or model == d.llm_model) else model
-        elif provider == "anthropic" and (os.environ.get("ANTHROPIC_MODEL") or not os.environ.get("VIDSEARCH_LLM_MODEL")):
-            model = anthropic_model if (os.environ.get("ANTHROPIC_MODEL") or model == d.llm_model) else model
-        elif provider == "ollama" and os.environ.get("OLLAMA_MODEL"):
+        if provider == "groq" and (env.get("GROQ_MODEL") or not env.get("VIDSEARCH_LLM_MODEL")):
+            model = groq_model if (env.get("GROQ_MODEL") or model == d.llm_model) else model
+        elif provider == "openrouter" and (env.get("OPENROUTER_MODEL") or not env.get("VIDSEARCH_LLM_MODEL")):
+            model = openrouter_model if (env.get("OPENROUTER_MODEL") or model == d.llm_model) else model
+        elif provider in {"huggingface", "hf"} and (env.get("HF_MODEL") or not env.get("VIDSEARCH_LLM_MODEL")):
+            model = huggingface_model if (env.get("HF_MODEL") or model == d.llm_model) else model
+        elif provider == "anthropic" and (env.get("ANTHROPIC_MODEL") or not env.get("VIDSEARCH_LLM_MODEL")):
+            model = anthropic_model if (env.get("ANTHROPIC_MODEL") or model == d.llm_model) else model
+        elif provider == "ollama" and env.get("OLLAMA_MODEL"):
             model = ollama_model
 
         max_tokens_raw = (
-            os.environ.get("VIDSEARCH_LLM_MAX_TOKENS")
-            or os.environ.get("LLM_MAX_TOKENS")
-            or os.environ.get("MAX_TOKENS")
+            env.get("VIDSEARCH_LLM_MAX_TOKENS")
+            or env.get("LLM_MAX_TOKENS")
+            or env.get("MAX_TOKENS")
         )
         max_tokens = int(max_tokens_raw) if max_tokens_raw else d.llm_max_tokens
 
         return cls(
-            data_dir=Path(os.environ.get("VIDSEARCH_DATA_DIR", str(d.data_dir))),
-            embedder=os.environ.get("VIDSEARCH_EMBEDDER", d.embedder),
-            chunk_max_tokens=int(os.environ.get("VIDSEARCH_CHUNK_TOKENS", d.chunk_max_tokens)),
+            data_dir=Path(env.get("VIDSEARCH_DATA_DIR", str(d.data_dir))),
+            embedder=env.get("VIDSEARCH_EMBEDDER", d.embedder),
+            chunk_max_tokens=int(env.get("VIDSEARCH_CHUNK_TOKENS", d.chunk_max_tokens)),
             chunk_overlap_tokens=int(
-                os.environ.get("VIDSEARCH_CHUNK_OVERLAP", d.chunk_overlap_tokens)
+                env.get("VIDSEARCH_CHUNK_OVERLAP", d.chunk_overlap_tokens)
             ),
-            rrf_k=int(os.environ.get("VIDSEARCH_RRF_K", d.rrf_k)),
-            candidate_k=int(os.environ.get("VIDSEARCH_CANDIDATE_K", d.candidate_k)),
-            quantize=_env_bool("VIDSEARCH_QUANTIZE", d.quantize),
+            rrf_k=int(env.get("VIDSEARCH_RRF_K", d.rrf_k)),
+            candidate_k=int(env.get("VIDSEARCH_CANDIDATE_K", d.candidate_k)),
+            quantize=env.get("VIDSEARCH_QUANTIZE", str(d.quantize)).strip().lower() in {"1", "true", "yes", "on"},
             min_dense_score=float(min_score) if min_score else None,
-            reranker=os.environ.get("VIDSEARCH_RERANKER", d.reranker),
-            rerank_top_n=int(os.environ.get("VIDSEARCH_RERANK_TOP_N", d.rerank_top_n)),
-            whisper_model=os.environ.get("VIDSEARCH_WHISPER_MODEL", d.whisper_model),
+            reranker=env.get("VIDSEARCH_RERANKER", d.reranker),
+            rerank_top_n=int(env.get("VIDSEARCH_RERANK_TOP_N", d.rerank_top_n)),
+            whisper_model=env.get("VIDSEARCH_WHISPER_MODEL", d.whisper_model),
             llm_provider=provider,
             llm_model=model,
             llm_host=host,
             llm_api_key=api_key,
             llm_max_tokens=max_tokens,
-            ollama_host=os.environ.get("OLLAMA_HOST", host),
-            ollama_model=os.environ.get("OLLAMA_MODEL", d.ollama_model),
-            openrouter_model=os.environ.get("OPENROUTER_MODEL", d.openrouter_model),
-            huggingface_model=os.environ.get("HF_MODEL", d.huggingface_model),
-            groq_model=os.environ.get("GROQ_MODEL", d.groq_model),
-            anthropic_model=os.environ.get("ANTHROPIC_MODEL", d.anthropic_model),
+            ollama_host=env.get("OLLAMA_HOST", host),
+            ollama_model=env.get("OLLAMA_MODEL", d.ollama_model),
+            openrouter_model=env.get("OPENROUTER_MODEL", d.openrouter_model),
+            huggingface_model=env.get("HF_MODEL", d.huggingface_model),
+            groq_model=env.get("GROQ_MODEL", d.groq_model),
+            anthropic_model=env.get("ANTHROPIC_MODEL", d.anthropic_model),
         )
 
